@@ -5743,8 +5743,24 @@ body{
         b('○ 위 서류는 감사의 감사를 받아 정기주주총회에 제출하고, 총회 2주 전부터 본점에 비치하기로 함(정관 제39조).', 2);
       } else if (/사업계획|예산/.test(t)) {
         b('○ 정관 제34조 제2호에 따라 ' + ny + ' 사업계획과 수입·지출 예산(안)을 별첨 자료에 따라 항목별로 설명함.', 2);
-        b('- 예상 수입 : 약 　　　　만 원 (SMP·REC 전력 판매)', 3);
-        b('- 예상 지출 : 약 　　　　만 원 (주민 피해보상금 약 ' + rough(N.comp * 12) + ' 포함)', 3);
+        // 예상 수입·지출 = 전년도(회의 연도) 장부 실적. 아직 장부가 없는 달은 그 전해 같은 달 실적으로 채움(대략)
+        var PB = (function () {
+          var Y0 = N.Y, a = db.years[Y0] ? C.summarize(db, Y0).months : null, p = db.years[Y0 - 1] ? C.summarize(db, Y0 - 1).months : null;
+          var inc = 0, exp = 0, own = [], fill = [];
+          for (var i = 0; i < 12; i++) {
+            var m = a && a[i], has = m && (m.income || m.expense);
+            if (has) { inc += m.income; exp += m.expense; own.push(i + 1); }
+            else if (p && p[i] && (p[i].income || p[i].expense)) { inc += p[i].income; exp += p[i].expense; fill.push(i + 1); }
+          }
+          if (!own.length && !fill.length) return null;
+          var span = function (L) { return L.length === 1 ? L[0] + '월' : L[0] + '~' + L[L.length - 1] + '월'; };
+          var src = !fill.length ? Y0 + '년 1년 실적' : !own.length ? (Y0 - 1) + '년 1년 실적'
+                  : Y0 + '년 ' + span(own) + ' 실적, ' + span(fill) + '은 ' + (Y0 - 1) + '년 같은 달';
+          return { inc: inc, exp: exp, src: src };
+        })();
+        b('- 예상 수입 : ' + (PB ? '약 ' + rough(PB.inc, 1000000) : '약 　　　　만 원') + ' (SMP·REC 전력 판매)', 3);
+        b('- 예상 지출 : ' + (PB ? '약 ' + rough(PB.exp, 1000000) : '약 　　　　만 원') + ' (주민 피해보상금 약 ' + rough(N.comp * 12) + ' 포함)', 3);
+        if (PB) b('※ 전년도 장부 실적으로 잡은 대략 금액임 (' + PB.src + ')', 3);
         b('○ 사업계획과 예산(안)은 정기주주총회에 보고(제출)하기로 함.', 2);
       } else if (/정관/.test(t)) {
         b('○ 정관 제34조 제3호에 따라 정기주주총회에 제출할 정관 변경안을 설명함.', 2);
