@@ -361,6 +361,10 @@ body{
   #report .rptShare li.nx{ color:#8a4b00; font-size:19px; font-weight:900; margin-top:2px; }
   #report .rptShare li.nx input.ni{ display:inline-block !important; width:130px !important; height:auto !important; font:inherit; text-align:right !important; border:1.5px solid #e0b84c !important; border-radius:4px; background:#fffdf3 !important; padding:1px 5px !important; color:#c62828 !important; }
   #report .rptShare li.nx .hint{ font-size:12px; color:#999; font-weight:400; }
+  #report .rptShare li.bg input.bi{ display:inline-block !important; width:118px !important; height:auto !important; font:inherit; color:#c62828; text-align:right !important; border:1.5px solid #e0b84c !important; border-radius:4px; background:#fffdf3 !important; padding:1px 4px !important; }
+  #report .rptShare li.bg input.bi.on{ background:#fff0f0 !important; border-color:#c62828 !important; }
+  #report .rptShare li.bg .hint{ display:block; font-size:12px; color:#999; font-weight:400; }
+  @media print{ #report .rptShare li.bg .hint{ display:none; } }
   @media print{ #report .rptShare li.nx .hint{ display:none; } }
   #report .rptShare b{ color:#1f3a68; } #report .rptShare .rd{ color:#c62828; font-weight:800; }
   #report .rptShare .sh-set{ border-top:1px dashed #9aa; padding:6px 10px; font-size:12px; color:#666; }
@@ -3806,6 +3810,11 @@ body{
     //  - 송전료·대표·감사 수당·회계사: 1년 평균이 아니라 「바로 전 달」 금액 (이번 달 결산서에 적혀 있으면 그것, 없으면 장부의 가장 최근 달)
     //  - 운영비·부가세·법인세·중간법인세·보험료·토지임대료는 정해진 달에만 따로 더함 (BIG_EXP)
     var NEXT_COMP = 17500000, NEXT_ETC = 500000;
+    // 다음 달 큰 지출 중 직접 고칠 수 있는 항목 (2026-12-13 진욱 님): 보상금·부가세·법인세·보험료
+    //   적은 금액은 결산 보고서 달(Y-M)마다 따로 저장, 빈칸으로 지우면 다시 자동 금액
+    var BIG_EDIT = ['보상금', '부가세', '법인세', '보험료'];
+    function bigOv(Y, M) { var S = shareInfo(); return (S.bigOv && S.bigOv[Y + '-' + M]) || {}; }
+    function nextComp(Y, M) { var v = bigOv(Y, M)['보상금']; return v == null ? NEXT_COMP : v; }
     var MONTHLY_ITEMS = [
       { key: '보상금', re: /보상/ },
       { key: '송전료', re: /송전/ },
@@ -3833,7 +3842,7 @@ body{
         var mm = M - k, yy = Y; while (mm < 1) { mm += 12; yy--; }
         var d = db.years[yy]; months.push(monthTotals((d && d.expense && d.expense[mm]) || []));
       }
-      var total = NEXT_COMP + NEXT_ETC;
+      var total = nextComp(Y, M) + NEXT_ETC;
       ['송전료', '수당', '회계사'].forEach(function (key) {
         for (var i = 0; i < months.length; i++) { if (months[i][key]) { total += months[i][key]; return; } }
       });
@@ -3868,6 +3877,8 @@ body{
           how = '최근';
         }
         if (!amt && it.def) { amt = it.def; how = '예상'; }
+        var ov = bigOv(Y, M)[it.name];
+        if (ov != null && BIG_EDIT.indexOf(it.name) > -1) { amt = ov; how = '직접'; }   // 직접 적은 금액이 있으면 그것
         out.push({ name: it.name, amt: amt, how: how, step: it.step });   // 반올림 없이 실제 낸 금액 그대로 (은행 수수료 포함)
       });
       return { y: ny, m: nm, list: out };
@@ -3889,7 +3900,7 @@ body{
     // 【12월 큰 지출 예정】 운영비 약 1,100만 원, 토지임대료 약 1,430만 원 (세금은 백만 원 단위)
     function bigLine(X) {
       var N = X.next, h = '【' + N.m + '월 큰 지출 예정】 ';
-      var list = [{ name: '보상금', amt: NEXT_COMP }].concat(N.list);   // 보상금(매달 1,750만 원)도 큰 지출로 맨 앞에
+      var list = [{ name: '보상금', amt: nextComp(X.Y, X.M) }].concat(N.list);   // 보상금(매달 1,750만 원, 직접 고칠 수 있음)도 큰 지출로 맨 앞에
       return h + list.map(function (e) { return e.name + ' ' + (e.amt ? '약 ' + rough(e.amt, e.step) : '(금액 미정)'); }).join(', ');
     }
     // 대략 금액: 10만 원 단위 (예: 약 1,100만 원, 약 1억 2,300만 원)
@@ -3923,14 +3934,24 @@ body{
       var ni = X.nextInc == null ? '' : C.formatWon(X.nextInc);
       var nextLi = '<li class="nx"><b>' + esc(nextHead(X)) + '</b> 수입 <input class="ni" data-k="nextInc" inputmode="numeric" placeholder="예상 수입 적기" value="' + esc(ni) + '">원, ' +
         hl(esc('지출 약 ' + rough(X.nextExp))) + (X.nextBal != null ? hl(esc(' → 통장 잔액 약 ' + rough(X.nextBal) + ' 예상')) : ' <span class="hint">(예상 수입을 적으면 남을 잔액도 나옵니다)</span>') + '</li>';
-      box.innerHTML = '<div class="sh-h">■ 주민 안내</div>' + big + '<ul>' + shareLines(X).filter(function (x) { return x.indexOf(nextHead(X)) !== 0; }).map(function (x) { return '<li>' + esc(x).replace(/(약 [\d,]+(?:억 [\d,]+만 원|억 원|만 원|원))/g, '<span class="rd">$1</span>').replace(/^(【[^】]+】)/, '<b>$1</b>') + '</li>'; }).join('') + nextLi + '</ul>' +
+      var bigHead = '【' + X.next.m + '월 큰 지출 예정】', OV = bigOv(X.Y, X.M);
+      var bigLi = '<li class="bg"><b>' + esc(bigHead) + '</b> ' + [{ name: '보상금', amt: nextComp(X.Y, X.M) }].concat(X.next.list).map(function (e) {
+        if (BIG_EDIT.indexOf(e.name) < 0) return esc(e.name + ' ') + (e.amt ? '<span class="rd">' + esc('약 ' + rough(e.amt, e.step)) + '</span>' : '(금액 미정)');
+        return esc(e.name) + ' <input class="bi' + (OV[e.name] != null ? ' on' : '') + '" data-k="big:' + esc(e.name) + '" inputmode="numeric" value="' + esc(e.amt ? C.formatWon(e.amt) : '') + '" placeholder="금액">원';
+      }).join(', ') + ' <span class="hint">(보상금·부가세·법인세·보험료 금액은 직접 고칠 수 있습니다. 지우면 자동 금액)</span></li>';
+      box.innerHTML = '<div class="sh-h">■ 주민 안내</div>' + big + '<ul>' + shareLines(X).filter(function (x) { return x.indexOf(nextHead(X)) !== 0; }).map(function (x) { if (x.indexOf(bigHead) === 0) return bigLi; return '<li>' + esc(x).replace(/(약 [\d,]+(?:억 [\d,]+만 원|억 원|만 원|원))/g, '<span class="rd">$1</span>').replace(/^(【[^】]+】)/, '<b>$1</b>') + '</li>'; }).join('') + nextLi + '</ul>' +
         '<div class="sh-set">나눔 기준: 주주 <input data-k="hh" inputmode="numeric" value="' + esc(S.hh) + '">가구 + <input class="nm" data-k="name" value="' + esc(S.name) + '"> <input data-k="extra" inputmode="numeric" value="' + esc(S.extra) + '">몫 (1천원 단위 반올림, 「보상」이 들어간 지출만 계산)</div>';
     }
     (function () {
       var box = $('rptShare'); if (!box) return;
       box.addEventListener('input', function (e) {
         var k = e.target.getAttribute('data-k'); if (!k) return;
-        if (k === 'nextInc') {   // 다음 달 예상 수입: 달마다 따로 저장 (빈칸이면 지움)
+        if (k.indexOf('big:') === 0) {   // 다음 달 큰 지출 금액 직접 고치기 (빈칸이면 자동 금액으로)
+          var Rb = reportYM(), Sb = shareInfo(), nm = k.slice(4), vb = String(e.target.value || '').trim(), key = Rb.y + '-' + Rb.m;
+          Sb.bigOv = Sb.bigOv || {}; Sb.bigOv[key] = Sb.bigOv[key] || {};
+          if (vb === '') delete Sb.bigOv[key][nm]; else Sb.bigOv[key][nm] = C.parseWon(vb) || 0;
+          if (!Object.keys(Sb.bigOv[key]).length) delete Sb.bigOv[key];
+        } else if (k === 'nextInc') {   // 다음 달 예상 수입: 달마다 따로 저장 (빈칸이면 지움)
           var Rm = reportYM(), S = shareInfo(), v = String(e.target.value || '').trim();
           S.nextInc = S.nextInc || {};
           if (v === '') delete S.nextInc[Rm.y + '-' + Rm.m]; else S.nextInc[Rm.y + '-' + Rm.m] = C.parseWon(v) || 0;
