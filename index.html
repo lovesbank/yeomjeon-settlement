@@ -1371,6 +1371,9 @@ body{
       <button type="button" class="eb-btn" id="iqSort" style="background:#5a6b85">날짜순 정리</button>
     </div>
     <div class="eb-row">
+      <button type="button" class="eb-btn" id="iqPull" style="background:#2f6b3a">📥 아래 결산서(장부)에서 이번 달 가져오기</button>
+    </div>
+    <div class="eb-row">
       <button type="button" class="eb-link" id="iqFill">수입 적요(1차~이자)·이번 달 지출 적요 채우기</button>
     </div>
     <div class="eb-msg" id="iqMsg" aria-live="polite"></div>
@@ -3498,6 +3501,39 @@ body{
     $('ebEnter').addEventListener('click', function () { applyReport(Number(ebYear.value), Number(ebMonth.value), false); });
 
     var autoTimer;
+    // 📥 아래 결산서(장부) → 위 결산 보고서 (2026-12-13 진욱 님): 보고서 제목의 연·월 장부 수입·지출을 보고서 칸에 다시 채움
+    //   수입: 1~4차 = SMP 칸, 5차·6차 = REC 칸(이자 아닌 것, 차례로), 이자 = 이자 칸 합계. 수입 날짜는 장부에 없어 비워 둠
+    //   지출: 날짜·적요·금액 그대로 (보고서 줄 수보다 많으면 넣지 못한 건수를 알림)
+    if ($('iqPull')) $('iqPull').addEventListener('click', function () {
+      var R = reportYM(), y = R.y, m = R.m, msg = $('iqMsg'), d = db.years[y];
+      var mo = d && d.revenue && d.revenue[m], ex = d && d.expense && d.expense[m];
+      var has = function (r) { return r && (String(r.item || r.label || '').trim() || C.parseWon(r.amount)); };
+      if (!mo && !ex) { msg.textContent = '⚠ ' + y + '년 ' + m + '월 장부가 없습니다.'; return; }
+      var inc = [], interest = 0, other = [];
+      (mo ? mo.smp : []).forEach(function (r, i) { inc[i] = C.parseWon(r.amount); });
+      (mo ? mo.rec : []).forEach(function (r) {
+        var a = C.parseWon(r.amount); if (!a) return;
+        if (/이자/.test(r.label || '')) interest += a; else other.push(a);
+      });
+      var exRows = (ex || []).filter(has);
+      if (!window.confirm(y + '년 ' + m + '월 장부의 수입·지출을 위 결산 보고서 칸에 다시 채웁니다.\n지금 보고서 수입·지출 칸은 장부 내용으로 바뀝니다. 계속할까요?')) return;
+      var trs = Array.prototype.slice.call(RPT.querySelectorAll('#incomeExpenseTable tbody tr')), changed = [], skipped = 0;
+      var put = function (el, v) { if (el && el.value !== v) { el.value = v; changed.push(el); } };
+      var W0 = function (n) { return n ? C.formatWon(n) : '0'; };
+      var incAt = [inc[0], inc[1], inc[2], inc[3], other[0], other[1], interest];
+      if (other.length > 2) incAt[5] = other.slice(1).reduce(function (a, b) { return a + b; }, 0);   // REC·KT가 셋 이상이면 6차에 합쳐서
+      trs.forEach(function (tr, i) {
+        var D = tr.querySelectorAll('input.dtcol'), f = tr.querySelectorAll('input:not(.dtcol)');
+        if (f.length < 4) return;
+        if (i < 7) put(f[1], W0(incAt[i]));
+        var e = exRows[i];
+        put(D[1], e ? String(e.date || '') : ''); put(f[2], e ? String(e.item || '') : ''); put(f[3], W0(e ? C.parseWon(e.amount) : 0));
+      });
+      skipped = Math.max(0, exRows.length - trs.length);
+      d.fromReport = d.fromReport || {}; d.fromReport[m] = true;   // 장부와 같은 내용이므로 「이미 입력된 금액」 확인창을 다시 띄우지 않음
+      changed.forEach(function (el) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('blur')); });
+      msg.textContent = '✔ ' + y + '년 ' + m + '월 장부에서 수입·지출을 가져왔습니다.' + (skipped ? ' (지출 ' + skipped + '건은 칸이 모자라 넣지 못했습니다)' : '') + ' 수입 날짜는 장부에 없어 직접 적어 주세요.';
+    });
     RPT.addEventListener('input', function (e) {
       preview();
       var t = e.target;
