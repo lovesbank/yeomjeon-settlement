@@ -2597,7 +2597,7 @@ body{
 
     /* ── ④ 현재통장 잔액 ──
        k=0  : (전년도) 12월31일 잔액  ← 원본 문서의 표 (전년도 12월 결산 보고서에서 자동 기입)
-       k=1~11 : 올해 그 달 말일 잔액  ← 그 달 결산 보고서에서 자동 기입 */
+       k=1~12 : 올해 그 달 말일 잔액  ← 그 달 결산 보고서에서 자동 기입 (2026-12-13: 12월도 올해 결산서에 바로 나옴, 적는 즉시 연동) */
     function lastDay(y, m) { return new Date(y, m, 0).getDate(); }
     function accLabel(k) { return k === 0 ? (year - 1) + '년 12월31일' : year + '년 ' + k + '월' + lastDay(year, k) + '일'; }
     function accPath(k) { return k === 0 ? 'accounts' : 'bank.' + k; }
@@ -2612,15 +2612,16 @@ body{
     // 기본 기준일: 지금 쓰는 결산 보고서의 달 말일 (그 달 보고서의 합계잔액이 자동 기입되는 곳). 자료가 더 뒤에 있으면 그 달.
     function latestK() {
       var d = yd(), k = 0;
-      for (var m = 1; m <= 11; m++) if (d.bank && hasBal(d.bank[m])) k = m;
-      try { var r = reportYM(); if (r.y === year && r.m <= 11) k = Math.max(k, r.m); } catch (e) { /* 무시 */ }
+      for (var m = 1; m <= 12; m++) if (d.bank && hasBal(d.bank[m])) k = m;
+      // 결산 보고서 달은 잔액이 적혀 있을 때만 (아직 비어 있으면 잔액이 있는 가장 최근 달을 보여 줌)
+      try { var r = reportYM(); if (r.y === year && r.m <= 12 && d.bank && hasBal(d.bank[r.m])) k = Math.max(k, r.m); } catch (e) { /* 무시 */ }
       return k;
     }
     function renderAccounts() {
       var d = yd();
       accK = accView == null ? latestK() : accView;
       var opts = '';
-      for (var k = 0; k <= 11; k++) {
+      for (var k = 0; k <= 12; k++) {
         var has = k === 0 ? hasBal(d.accounts) : !!(d.bank && hasBal(d.bank[k]));
         opts += '<option value="' + k + '"' + (k === accK ? ' selected' : '') + '>' + accLabel(k) + (has ? ' ✔' : '') + '</option>';
       }
@@ -3456,6 +3457,7 @@ body{
       // ② 맨 아래 '합계잔액' → 이번 달 말일 잔액
       if (bank.some(function (b) { return b.balance; })) {
         if (m === 12) {
+          mergeBank(monthRows(y, 12), bank);   // 올해 결산서 「현재통장 잔액」(12월31일)에도 바로 나오게
           mergeBank(ensureYear(y + 1).accounts, bank);
           bankTo += (bankTo ? ', ' : '') + '합계잔액 → ' + (y + 1) + '년 장부 「' + y + '년 12월31일 현재통장 잔액」';
         } else {
@@ -3466,7 +3468,8 @@ body{
 
       var keepScroll = window.scrollY;
       year = y;
-      accView = m === 1 ? 0 : m - 1;   // 맨 아래 표에 전월이월액(지난달 말일 잔액)을 보여줌
+      // 맨 아래 「현재통장 잔액」: 이번 달 합계잔액을 적었으면 그 금액을 바로 보여 줌 (2026-12-13 진욱 님 — 월말을 기다리지 않음)
+      accView = bank.some(function (b) { return b.balance; }) ? m : (m === 1 ? 0 : m - 1);
       save();
       renderAll();
       if (auto) window.scrollTo(0, keepScroll);
