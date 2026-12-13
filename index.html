@@ -2200,7 +2200,7 @@ body{
     }
     function bankDesc(label){
       const t = String(label || '').trim();
-      if (/smp/i.test(t) || /^[1-4]\s*차$/.test(t)) return '전력거래소';   // 1~4차 = SMP (5차·6차는 REC·KT 등이라 적요 그대로)
+      if (/smp/i.test(t) || /^\d+\s*차$/.test(t)) return '전력거래소';   // 1차~6차 모두 전력거래소로 표기 (2026-12-13 진욱 님)
       if (/^kt/i.test(t)) return 'KT 전력예측';
       if (/^rec/i.test(t)) return 'REC';
       return t;
@@ -2576,7 +2576,7 @@ body{
     function renderSummary() {
       var py = year - 1;
       var h = '<colgroup><col style="width:14.5%"><col style="width:16.8%"><col style="width:5%"><col style="width:14.5%"><col style="width:19.4%"><col style="width:10.4%"><col style="width:19.4%"></colgroup>' +
-              '<thead><tr class="head"><th>구분</th><th colspan="3">수입액(SMP+REC)</th><th colspan="2">지출액</th><th class="bold">비고</th></tr></thead><tbody>' +
+              '<thead><tr class="head"><th>구분</th><th colspan="3">태양광발전수입액</th><th colspan="2">지출액</th><th class="bold">비고</th></tr></thead><tbody>' +
               '<tr><td colspan="2" class="center">' + py + '년이월액</td><td colspan="4" class="num">' + calc('carry') + '</td><td>' + text('notes.carry') + '</td></tr>';
       C.MONTHS.forEach(function (m) {
         h += '<tr><td class="center">' + m + '월</td><td colspan="3" class="num">' + calc('sum-inc:' + m) + '</td><td colspan="2" class="num">' + calc('sum-exp:' + m) +
@@ -3704,6 +3704,10 @@ body{
       });
       setTC(am, 3, 1, C.formatWon(C.sumRows(accRowsY.map(function (a) { return { amount: a.balance }; }))));
 
+      // 수입·지출 표 머리 「수입액(SMP+REC)」 → 「태양광발전수입액」 (2026-12-13 진욱 님)
+      Array.prototype.forEach.call(doc.getElementsByTagNameNS(HP, 't'), function (x) {
+        if (/^\s*수입액\s*\(\s*SMP\s*\+\s*REC\s*\)\s*$/.test(x.textContent)) x.textContent = '태양광발전수입액';
+      });
       // 제목 연도 · 영수증 문구 (표 밖 글자)
       var sec = doc.documentElement;
       kids(sec, 'p').forEach(function (p) {
