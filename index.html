@@ -1906,11 +1906,29 @@ body{
 
     RPT.querySelectorAll('[contenteditable="true"]').forEach((el, idx)=>{
       const key = el.id ? `id:${el.id}` : `idx:${idx}`;
-      state.edits[key] = (el.innerHTML ?? '');
+      state.edits[key] = slimHtml(el.innerHTML ?? '');
     });
 
     return state;
   }
+  /* 직인 그림(투명 처리한 그림, 약 190만 글자)을 저장하지 않고 「stamp.PNG」 이름만 저장 (2026-12-13)
+     — 그림째 저장하면 휴대폰 저장 공간(약 5MB)이 꽉 차서 그 뒤에 적은 결산 보고서가 저장되지 않았음 */
+  function slimHtml(h){
+    return String(h).replace(/<img\b[^>]*>/g, tag=>/ceoStampBig/.test(tag) ? tag.replace(/src="data:image\/[^"]*"/, 'src="stamp.PNG"') : tag);
+  }
+  // 예전에 그림째 저장된 달들도 한 번 줄여 둠 (글자·숫자는 그대로)
+  (function slimStored(){
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i); if (!k || k.indexOf(STORAGE_PREFIX) !== 0) continue;
+        const raw = localStorage.getItem(k); if (!raw || raw.indexOf('data:image') < 0) continue;
+        const st = JSON.parse(raw); if (!st || !st.edits) continue;
+        let ch = false;
+        Object.keys(st.edits).forEach(e=>{ const v = slimHtml(st.edits[e]); if (v !== st.edits[e]) { st.edits[e] = v; ch = true; } });
+        if (ch) localStorage.setItem(k, JSON.stringify(st));
+      }
+    } catch(e) {}
+  })();
 
   function applyState(state){
     if(!state) return;
@@ -1936,7 +1954,16 @@ body{
   function saveStateForKey(storageKey){
     try{
       localStorage.setItem(storageKey, JSON.stringify(collectState()));
-    }catch(e){}
+      const w = document.getElementById('rptSaveWarn'); if (w) w.remove();
+    }catch(e){
+      // 저장 실패(저장 공간 부족 등): 조용히 넘어가지 않고 화면에 알림
+      if (!document.getElementById('rptSaveWarn')) {
+        const w = document.createElement('div'); w.id = 'rptSaveWarn';
+        w.style.cssText = 'position:sticky;top:0;z-index:50;background:#c62828;color:#fff;font-weight:800;padding:10px 12px;font-size:16px;line-height:1.4';
+        w.textContent = '⚠ 결산 보고서가 저장되지 않았습니다 (휴대폰 저장 공간 부족). 「💾 전체 백업 저장」을 먼저 해 두고 Claude에게 알려 주세요.';
+        RPT.insertBefore(w, RPT.firstChild);
+      }
+    }
   }
 
   function loadStateForKey(storageKey){
